@@ -393,13 +393,13 @@ const App = () => {
     else if (currentView === 'university') content = <UniversityDashboardMock />;
 
     return (
-        <div className="min-h-screen bg-gray-50 font-sans">
+        <div className="min-h-screen bg-gray-50 font-sans" style={{ backgroundColor: '#787276' }}>
             <style>{`
                 /* Tailwind's assumed 'Inter' font replacement */
                 body { font-family: 'Inter', sans-serif; }
             `}</style>
             
-            <header className="bg-white shadow-md p-4 sticky top-0 z-10">
+            <header className="bg-white shadow-md p-4 sticky top-0 z-10" style={{backgroundColor: '#3F3F4E'}}>
                 <div className="max-w-7xl mx-auto flex justify-between items-center">
                     <h1 className="text-2xl font-extrabold text-blue-600">AI Career System</h1>
                     <div className="flex space-x-3 bg-gray-100 p-2 rounded-xl">
