@@ -1,33 +1,21 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { RefreshCcw, Briefcase, Zap, MessageCircle, GitBranch, AlertTriangle, CheckCircle, Loader } from 'lucide-react';
+import { useRef } from "react";
 
-// --- MOCK API Configuration ---
-// In a real environment, this would be the address where your Flask server runs.
+
 const API_BASE_URL = 'http://127.0.0.1:5000/api/v1';
 
-// --- Main App Component ---
 const App = () => {
-    // ---------------------------------------------------------------------
-    // 1. STATE MANAGEMENT
-    // ---------------------------------------------------------------------
+    const [interviewResult, setInterviewResult] = useState(null);
     const [resumeText, setResumeText] = useState('');
     const [analysisResult, setAnalysisResult] = useState(null);
-    const [interviewTranscript, setInterviewTranscript] = useState('');
-    const [interviewResult, setInterviewResult] = useState(null);
     const [chatQuery, setChatQuery] = useState('');
     const [chatHistory, setChatHistory] = useState([]);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(null);
-    const [currentView, setCurrentView] = useState('profile'); // 'profile', 'interview', 'mentor', 'university'
-
-    // Extracted values for ease of use
+    const [currentView, setCurrentView] = useState('profile');
     const profileMatchPercentage = analysisResult?.profile_match_percentage || 0;
     const recommendedDomain = analysisResult?.career_recommendations?.[0] || 'Unknown';
-
-    // ---------------------------------------------------------------------
-    // 2. API FUNCTIONS (Calling the Python Backend)
-    // ---------------------------------------------------------------------
-
     const handleAnalyzeProfile = useCallback(async () => {
         if (!resumeText.trim()) {
             setError("Please paste a resume or skill summary to analyze.");
@@ -36,7 +24,6 @@ const App = () => {
         setIsLoading(true);
         setError(null);
         setAnalysisResult(null);
-
         try {
             const response = await fetch(`${API_BASE_URL}/analyze_profile`, {
                 method: 'POST',
@@ -48,7 +35,7 @@ const App = () => {
             
             const data = await response.json();
             setAnalysisResult(data);
-            setInterviewResult(null); // Reset interview results when profile changes
+            setInterviewResult(null);
             setChatHistory([{ type: 'mentor', text: `Hello! Based on your profile, your recommended domain is **${data.career_recommendations[0]}**. What can I help you with?`}]);
         
         } catch (err) {
@@ -58,41 +45,6 @@ const App = () => {
             setIsLoading(false);
         }
     }, [resumeText]);
-
-    const handleMockInterview = useCallback(async () => {
-        if (!interviewTranscript.trim()) {
-            setError("Please provide a transcribed response for the mock interview.");
-            return;
-        }
-        if (!analysisResult) {
-            setError("Please analyze your profile first.");
-            return;
-        }
-
-        setIsLoading(true);
-        setError(null);
-
-        try {
-            const response = await fetch(`${API_BASE_URL}/mock_interview`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    transcript: interviewTranscript,
-                    profile_match_percentage: profileMatchPercentage
-                }),
-            });
-
-            if (!response.ok) throw new Error("Mock interview analysis failed.");
-            
-            const data = await response.json();
-            setInterviewResult(data);
-        } catch (err) {
-            console.error("Interview Error:", err);
-            setError(`Failed to process interview. Error: ${err.message}`);
-        } finally {
-            setIsLoading(false);
-        }
-    }, [interviewTranscript, analysisResult, profileMatchPercentage]);
 
     const handleChatQuery = useCallback(async () => {
         if (!chatQuery.trim()) return;
@@ -244,80 +196,236 @@ const App = () => {
         </div>
     );
 
-    const InterviewView = () => (
-        <div className="grid md:grid-cols-2 gap-8">
-            {/* Input/Mock Card */}
-            <Card title="AI Interview Preparation" icon={Zap}>
-                <p className="font-semibold text-gray-700 mb-3">Mock Question (Focus: {recommendedDomain}):</p>
-                <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg mb-4 text-sm italic">
-                    "Tell me about a challenging technical problem you solved using **{recommendedDomain}** methodologies, and how you ensured communication with your team."
-                </div>
+    // ---------------- INTERVIEW VIEW (STEP 1: UI FLOW ONLY) ----------------
+// ---------------- INTERVIEW VIEW (PHASE-BASED MOCK INTERVIEW) ----------------
+const InterviewView = () => {
+  const [isEvaluating, setIsEvaluating] = useState(false);
+  const [phase, setPhase] = useState("idle"); 
+  // idle | live | ended
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const recordedChunksRef = useRef([]);
 
-                <h3 className="font-semibold text-gray-700 mb-2">Your Transcribed Response:</h3>
-                <textarea
-                    value={interviewTranscript}
-                    onChange={(e) => setInterviewTranscript(e.target.value)}
-                    rows="8"
-                    placeholder="Type or paste your answer here for analysis..."
-                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-sm"
-                    disabled={isLoading}
-                />
-                
-                <button
-                    onClick={handleMockInterview}
-                    className={`mt-4 w-full font-semibold py-2 rounded-lg transition-colors flex items-center justify-center ${
-                        !analysisResult ? 'bg-gray-400 text-gray-700 cursor-not-allowed' : 'bg-green-500 hover:bg-green-700 text-white'
-                    }`}
-                    disabled={isLoading || !analysisResult}
-                >
-                    {isLoading ? <Loader className="animate-spin mr-2" size={18} /> : <RefreshCcw size={18} className="mr-2" />}
-                    {isLoading ? 'Evaluating Interview...' : 'Evaluate Performance'}
-                </button>
-                 {!analysisResult && <p className="text-sm text-red-500 mt-2">Requires a completed profile analysis first.</p>}
-            </Card>
+  const [videoURL, setVideoURL] = useState(null);
 
-            {/* Interview Results Card */}
-            <Card title="Interview Performance Feedback" icon={Zap}>
-                {interviewResult ? (
-                    <div className="space-y-4">
-                        <h3 className="text-2xl font-extrabold text-blue-600">
-                            Employability Score: {interviewResult.employability_score} / 100
-                        </h3>
-                        <p className="text-sm text-gray-600">
-                            (Profile Match: {profileMatchPercentage}%, Interview Performance: {interviewResult.interview_score}%)
-                        </p>
-                        
-                        <div className="p-3 bg-yellow-50 rounded-lg border border-yellow-200">
-                            <h4 className="font-bold text-yellow-700 flex items-center"><MessageCircle size={18} className="mr-2" /> Communication Analysis</h4>
-                            <p className="text-sm mt-1">**Sentiment:** {interviewResult.communication_analysis.sentiment}</p>
-                            <p className="text-sm">**Feedback:** {interviewResult.communication_analysis.clarity_feedback}</p>
-                        </div>
-                        
-                        <div className="p-3 bg-red-50 rounded-lg border border-red-200">
-                            <h4 className="font-bold text-red-700 flex items-center"><AlertTriangle size={18} className="mr-2" /> Non-Verbal (Facial Mock)</h4>
-                            <p className="text-sm mt-1">**Dominant Emotion:** {interviewResult.facial_analysis.emotions.dominant_emotion}</p>
-                            <p className="text-sm">**Feedback:** {interviewResult.facial_analysis.feedback}</p>
-                        </div>
-                    </div>
-                ) : (
-                    <p className="text-gray-500">Submit an answer to the mock question to receive real-time AI feedback on your performance and communication style.</p>
-                )}
-            </Card>
-        </div>
-    );
+  const interviewQuestions = [
+    "Tell me about a challenging technical problem you solved.",
+    "How do you handle deadlines and pressure?",
+    "Describe a conflict you faced while working in a team."
+  ];
+
+  // 🎥 START INTERVIEW
+  const startInterview = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: true,
+      });
+
+      streamRef.current = stream;
+      recordedChunksRef.current = [];
+
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) recordedChunksRef.current.push(e.data);
+      };
+
+      recorder.start();
+      setPhase("live");
+    } catch (err) {
+      alert("Camera or microphone permission denied.");
+    }
+  };
+
+  // 🧠 Attach stream ONLY after video exists
+  useEffect(() => {
+    if (phase === "live" && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+    }
+  }, [phase]);
+
+  // ⏹ END INTERVIEW
+  const endInterview = () => {
+    if (!mediaRecorderRef.current) return;
+
+    mediaRecorderRef.current.onstop = () => {
+        const blob = new Blob(recordedChunksRef.current, {
+            type: "video/webm"
+        });
+
+        const url = URL.createObjectURL(blob);
+        setVideoURL(url);        // 👈 THIS is what enables preview
+        setPhase("ended");       // 👈 switch UI to preview mode
+    };
+
+    mediaRecorderRef.current.stop();
+
+    // stop camera AFTER stopping recorder
+    streamRef.current?.getTracks().forEach(track => track.stop());
+};
+
+const evaluatePerformance = async () => {
+            if (!recordedChunksRef.current.length) {
+                alert("No recording found");
+                    return;
+                }
+
+    try {
+        setIsEvaluating(true);
+
+        const blob = new Blob(recordedChunksRef.current, {
+            type: "video/webm",
+        });
+
+        const formData = new FormData();
+        formData.append("video", blob, "interview.webm");
+
+        const res = await fetch(`${API_BASE_URL}/mock_facial_interview`, {
+            method: "POST",
+            body: formData,
+        });
+
+        if (!res.ok) {
+            throw new Error("Backend failed");
+        }
+
+        const data = await res.json();
+        setInterviewResult(data);
+        setPhase("result");
+
+    } catch (err) {
+        console.error(err);
+        alert("Evaluation failed. Check backend.");
+    } finally {
+        setIsEvaluating(false);
+    }
+};
+
+
+  return (
+    <div className="grid md:grid-cols-2 gap-8">
+
+      {/* LEFT CARD */}
+      <Card title="AI Mock Interview" icon={Zap}>
+
+        {phase === "idle" && (
+          <button
+            onClick={startInterview}
+            className="w-full bg-blue-600 text-white py-3 rounded-lg"
+          >
+            🎥 Start Mock Interview
+          </button>
+        )}
+
+        {phase === "live" && (
+          <>
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className="w-full h-64 rounded-lg border mb-4 bg-black"
+            />
+
+            <div className="bg-gray-50 border rounded-lg p-4 mb-4">
+              <p className="font-semibold mb-2">Interview Questions:</p>
+              <ul className="list-disc list-inside text-sm space-y-1">
+                {interviewQuestions.map((q, i) => (
+                  <li key={i}>{q}</li>
+                ))}
+              </ul>
+            </div>
+
+            <button
+              onClick={endInterview}
+              className="w-full bg-red-500 text-white py-2 rounded-lg"
+            >
+              ⏹ End Interview
+            </button>
+          </>
+        )}
+
+        {phase === "ended" && (
+    <>
+        <video
+            src={videoURL}
+            controls
+            className="w-full rounded-lg border mb-4"
+        />
+
+        <button
+            onClick={evaluatePerformance}
+            disabled={isEvaluating}
+            className="w-full bg-green-600 text-white py-2 rounded-lg"
+        >
+            {isEvaluating ? "Analyzing..." : "✅ Evaluate Performance"}
+        </button>
+    </>
+)}
+
+</Card>     
+        
+
+
+      <Card title="Interview Performance Feedback" icon={Zap}>
+    {phase === "result" && interviewResult ? (
+        <>
+            <h3 className="text-2xl font-bold text-blue-600 mb-2">
+                Employability Score: {interviewResult.employability_score}
+            </h3>
+
+            <p>
+                <strong>Sentiment:</strong>{" "}
+                {interviewResult.communication_analysis?.sentiment}
+            </p>
+
+            <p>
+                <strong>Dominant Emotion:</strong>{" "}
+                {interviewResult.facial_analysis?.emotions?.dominant_emotion}
+            </p>
+
+            <p className="mt-2">
+                {interviewResult.facial_analysis?.feedback}
+            </p>
+        </>
+    ) : (
+        <p className="text-gray-500">
+            Complete interview and evaluate to see feedback.
+        </p>
+    )}
+</Card>
+
+    </div>
+  );
+};
 
     const MentorView = () => (
         <div className="grid md:grid-cols-2 gap-8">
             <Card title="Virtual Career Mentor" icon={MessageCircle}>
+                <div className="flex items-center mb-3 text-sm text-gray-600">
+                    <MessageCircle size={16} className="mr-2 text-blue-500" />
+                    <span className="font-semibold text-blue-600">Virtual Career Mentor</span>
+                </div>
                 <div className="h-96 overflow-y-auto p-4 border border-gray-200 rounded-lg bg-gray-50 flex flex-col space-y-3">
                     {chatHistory.map((msg, index) => (
                         <div key={index} className={`flex ${msg.type === 'user' ? 'justify-end' : 'justify-start'}`}>
                             <div className={`max-w-xs md:max-w-md p-3 rounded-xl shadow-md text-sm ${
                                 msg.type === 'user' 
                                 ? 'bg-blue-500 text-white rounded-br-none' 
-                                : 'bg-white text-gray-800 rounded-tl-none border border-gray-300'
+                                : 'bg-white text-gray-800 rounded-tl-none border border-gray-300 shadow-sm'
                             }`}>
-                                <p dangerouslySetInnerHTML={{ __html: msg.text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') }} />
+                                <div
+                                    className="space-y-1"
+                                    dangerouslySetInnerHTML={{
+                                        __html: msg.text
+                                            .replace(/\n/g, '<br/>')
+                                            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                                            .replace(/Phase \d:/g, '<span class="font-semibold text-blue-600">$&</span>')
+                                    }}
+                                />
                             </div>
                         </div>
                     ))}
@@ -335,7 +443,11 @@ const App = () => {
                         type="text"
                         value={chatQuery}
                         onChange={(e) => setChatQuery(e.target.value)}
-                        placeholder={recommendedDomain === 'Unknown' ? "Analyze your profile first to chat..." : `Ask about ${recommendedDomain} career path...`}
+                        placeholder={
+                            recommendedDomain === 'Unknown'
+                            ? "Analyze your profile first to chat..."
+                            : `Ask your mentor about ${recommendedDomain}, roadmap, interviews…`
+                        }
                         className="flex-grow p-3 border border-gray-300 rounded-l-lg focus:ring-blue-500 focus:border-blue-500 text-sm"
                         disabled={isLoading || recommendedDomain === 'Unknown'}
                         onKeyPress={(e) => e.key === 'Enter' && handleChatQuery()}
@@ -355,8 +467,6 @@ const App = () => {
             <UniversityDashboardMock />
         </div>
     );
-    
-    // Placeholder for the University/Admin View
     const UniversityDashboardMock = () => (
          <Card title="University Batch Analytics (Mock)" icon={Zap}>
             <div className="h-full space-y-4">
@@ -386,21 +496,21 @@ const App = () => {
     // 4. MAIN RENDER
     // ---------------------------------------------------------------------
     
-    let content;
-    if (currentView === 'profile') content = <ProfileView />;
-    else if (currentView === 'interview') content = <InterviewView />;
-    else if (currentView === 'mentor') content = <MentorView />;
-    else if (currentView === 'university') content = <UniversityDashboardMock />;
+        let content;
+            if (currentView === 'profile') content = <ProfileView />;
+            else if (currentView === 'interview') content = <InterviewView />;
+            else if (currentView === 'mentor') content = <MentorView />;
+            else if (currentView === 'university') content = <UniversityDashboardMock />;
+
 
     return (
-        <div className="min-h-screen bg-gray-50 font-sans" style={{ backgroundColor: '#787276' }}>
+        <div className="min-h-screen bg-gray-100 font-sans w-full">
             <style>{`
-                /* Tailwind's assumed 'Inter' font replacement */
                 body { font-family: 'Inter', sans-serif; }
             `}</style>
-            
-            <header className="bg-white shadow-md p-4 sticky top-0 z-10" style={{backgroundColor: '#3F3F4E'}}>
-                <div className="max-w-7xl mx-auto flex justify-between items-center">
+
+            <header className="bg-white shadow-md p-4 sticky top-0 z-10 w-full">
+                <div className="flex justify-between items-center">
                     <h1 className="text-2xl font-extrabold text-blue-600">AI Career System</h1>
                     <div className="flex space-x-3 bg-gray-100 p-2 rounded-xl">
                         <NavButton view="profile" icon={Briefcase} label="Profile Analysis" />
@@ -411,7 +521,7 @@ const App = () => {
                 </div>
             </header>
 
-            <main className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+            <main className="p-4 sm:p-6 lg:p-8 w-full">
                 {error && (
                     <div className="p-3 mb-6 bg-red-100 border border-red-400 text-red-700 rounded-lg font-medium flex items-center">
                         <AlertTriangle size={20} className="mr-2" />
@@ -423,5 +533,4 @@ const App = () => {
         </div>
     );
 };
-
 export default App;
