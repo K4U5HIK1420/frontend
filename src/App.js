@@ -208,6 +208,8 @@ const InterviewView = () => {
   const recordedChunksRef = useRef([]);
 
   const [videoURL, setVideoURL] = useState(null);
+  const [seconds, setSeconds] = useState(0);
+  const [isSpeaking, setIsSpeaking] = useState(false);
 
   const interviewQuestions = [
     "Tell me about a challenging technical problem you solved.",
@@ -238,6 +240,7 @@ const InterviewView = () => {
     } catch (err) {
       alert("Camera or microphone permission denied.");
     }
+
   };
 
   // 🧠 Attach stream ONLY after video exists
@@ -246,6 +249,44 @@ const InterviewView = () => {
       videoRef.current.srcObject = streamRef.current;
     }
   }, [phase]);
+
+  useEffect(() => {
+  if (phase !== "live") return;
+
+  const interval = setInterval(() => {
+    setSeconds(prev => prev + 1);
+  }, 1000);
+
+  return () => clearInterval(interval);
+}, [phase]);
+useEffect(() => {
+  if (phase !== "live" || !streamRef.current) return;
+
+  const audioContext = new AudioContext();
+  const source = audioContext.createMediaStreamSource(streamRef.current);
+  const analyser = audioContext.createAnalyser();
+
+  analyser.fftSize = 512;
+  source.connect(analyser);
+
+  const data = new Uint8Array(analyser.frequencyBinCount);
+
+  let rafId;
+  const detectSpeech = () => {
+    analyser.getByteFrequencyData(data);
+    const volume = data.reduce((a, b) => a + b, 0) / data.length;
+    setIsSpeaking(volume > 20); // threshold
+    rafId = requestAnimationFrame(detectSpeech);
+  };
+
+  detectSpeech();
+
+  return () => {
+    cancelAnimationFrame(rafId);
+    audioContext.close();
+  };
+}, [phase]);
+
 
   // ⏹ END INTERVIEW
   const endInterview = () => {
@@ -259,6 +300,7 @@ const InterviewView = () => {
         const url = URL.createObjectURL(blob);
         setVideoURL(url);        // 👈 THIS is what enables preview
         setPhase("ended");       // 👈 switch UI to preview mode
+        setSeconds(0);
     };
 
     mediaRecorderRef.current.stop();
@@ -322,6 +364,7 @@ const evaluatePerformance = async () => {
 
         {phase === "live" && (
           <>
+          
             <video
               ref={videoRef}
               autoPlay
@@ -346,10 +389,14 @@ const evaluatePerformance = async () => {
               ⏹ End Interview
             </button>
           </>
+
+                
         )}
 
         {phase === "ended" && (
     <>
+
+
         <video
             src={videoURL}
             controls
