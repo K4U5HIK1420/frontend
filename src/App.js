@@ -358,11 +358,11 @@ const evaluatePerformance = async () => {
             onClick={startInterview}
             className="w-full bg-blue-600 text-white py-3 rounded-lg"
           >
-            🎥 Start Mock Interview
+            🎥 Start Mock interview
           </button>
         )}
 
-        {phase === "live" && (
+        {phase === "live" &&  (
           <>
           
             <video
